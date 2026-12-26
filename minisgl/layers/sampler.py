@@ -25,5 +25,29 @@ class Sampler(nn.Module):
         if all(p.is_greedy for p in sampling_params_list):
             return logits.argmax(dim=-1).tolist()
 
-        # TODO (Stage 1): Add temperature / top-k / top-p sampling
-        raise NotImplementedError("TODO: Implement non-greedy sampling in Stage 1")
+        sampled: list[int] = []
+        for i, params in enumerate(sampling_params_list):
+            row = logits[i].float()
+            if params.is_greedy:
+                sampled.append(int(row.argmax().item()))
+                continue
+
+            row = row / params.temperature
+            if params.top_k > 0 and params.top_k < row.shape[-1]:
+                topk_vals, _ = torch.topk(row, params.top_k)
+                row = row.masked_fill(row < topk_vals[-1], float("-inf"))
+
+            probs = torch.softmax(row, dim=-1)
+            if params.top_p < 1.0:
+                sorted_probs, sorted_indices = torch.sort(probs, descending=True)
+                cum_probs = torch.cumsum(sorted_probs, dim=-1)
+                remove_mask = (cum_probs - sorted_probs) > params.top_p
+                sorted_probs = sorted_probs.masked_fill(remove_mask, 0.0)
+                sorted_probs = sorted_probs / sorted_probs.sum()
+                next_idx = torch.multinomial(sorted_probs, num_samples=1)
+                sampled.append(int(sorted_indices[next_idx].item()))
+            else:
+                next_tok = torch.multinomial(probs, num_samples=1)
+                sampled.append(int(next_tok.item()))
+
+        return sampled
