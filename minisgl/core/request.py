@@ -43,6 +43,7 @@ class Request:
     # Prefix caching & KV cache bookkeeping
     prefix_len: int = 0  # Number of prompt tokens already hit in RadixCache
     kv_indices: list[int] = field(default_factory=list)  # Physical slot indices in KVCachePool
+    prefix_node: Optional[object] = None  # Pinned RadixNode while request is running
 
     @property
     def prompt_len(self) -> int:
