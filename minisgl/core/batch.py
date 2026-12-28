@@ -35,7 +35,11 @@ class Batch:
     seq_lens: Optional[torch.Tensor] = None  # [batch_size] total seq len including current tokens
     prefix_lens: Optional[torch.Tensor] = None  # [batch_size] already-cached prefix len
     out_cache_loc: Optional[torch.Tensor] = None  # [num_tokens] physical KV slots to write into
-    req_to_token: Optional[torch.Tensor] = None  # [batch_size, max_seq_len] KV slot lookup table
+    req_to_token: Optional[torch.Tensor] = None  # [batch_size, max_seq_len] legacy lookup table
+
+    # Zero-sync static page table fields (for Triton PagedAttention + CUDA Graph)
+    req_pool_indices: Optional[torch.Tensor] = None  # [batch_size] int32 row indices into page_table
+    page_table: Optional[torch.Tensor] = None  # [max_num_reqs + 1, max_seq_len] int32 fixed GPU addr
 
     # Populated during forward
     attn_metadata: dict = field(default_factory=dict)

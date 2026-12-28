@@ -79,6 +79,7 @@ class EngineConfig:
     # Memory & scheduling
     max_num_reqs: int = 32
     max_total_tokens: int = 4096
+    max_seq_len: int = 4096
     page_size: int = 1  # 1 = token-level paging (SGLang style), >1 = block-level paging
     enable_radix_cache: bool = True
 
@@ -86,6 +87,7 @@ class EngineConfig:
     attention_backend: AttentionBackendType = AttentionBackendType.TORCH_SDPA
     kv_cache_dtype: KVCacheDtype = KVCacheDtype.AUTO
     enable_cuda_graph: bool = False
+    cuda_graph_bs: list[int] = field(default_factory=lambda: [1, 2, 4, 8, 16, 32])
     parallel: ParallelConfig = field(default_factory=ParallelConfig)
 
     # Direction D: Speculative decoding (optional draft model)

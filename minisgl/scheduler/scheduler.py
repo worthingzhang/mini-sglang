@@ -1,10 +1,11 @@
-"""Continuous Batching Scheduler (Module 2).
+"""Continuous Batching Scheduler with Zero-Sync StaticPageTable.
 
 Coordinates:
 - Waiting queue (new or preempted requests awaiting prefill)
 - Running queue (active requests in decode phase)
+- StaticPageTable fixed-address GPU slot mapping (CUDA Graph safe, zero .item() in Decode)
 - RadixCache prefix matching, reference-count locking, and LRU eviction
-- PagedKVCachePool slot allocation, freeing, and preemption under memory pressure
+- PagedKVCachePool / QuantizedKVCachePool GPU-resident slot allocation & preemption
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from minisgl.config import EngineConfig
 from minisgl.core.batch import Batch, ForwardMode
 from minisgl.core.request import Request, RequestStatus
 from minisgl.memory.kv_cache import BaseKVCachePool, KVPoolOutOfMemoryError
+from minisgl.memory.page_table import StaticPageTable
 from minisgl.memory.radix_cache import BasePrefixCache
 
 
@@ -29,11 +31,17 @@ class Scheduler:
         config: EngineConfig,
         kv_pool: BaseKVCachePool,
         prefix_cache: Optional[BasePrefixCache] = None,
+        page_table: Optional[StaticPageTable] = None,
     ) -> None:
         self.config = config
         self.kv_pool = kv_pool
         self.prefix_cache = prefix_cache
         self.device = torch.device(config.device)
+        self.page_table = page_table or StaticPageTable(
+            max_num_reqs=config.max_num_reqs,
+            max_seq_len=config.max_seq_len,
+            device=self.device,
+        )
 
         self.waiting_queue: deque[Request] = deque()
         self.running_reqs: list[Request] = []
@@ -54,15 +62,6 @@ class Scheduler:
             self.prefix_cache.evict(needed - avail)
         return self.kv_pool.available_size() >= needed
 
-    def _build_req_to_token(self, reqs: list[Request]) -> torch.Tensor:
-        max_len = max(len(r.kv_indices) for r in reqs)
-        table = torch.zeros((len(reqs), max_len), dtype=torch.long, device=self.device)
-        for i, r in enumerate(reqs):
-            table[i, : len(r.kv_indices)] = torch.tensor(
-                r.kv_indices, dtype=torch.long, device=self.device
-            )
-        return table
-
     def _schedule_prefill(self) -> Optional[Batch]:
         """Admit waiting requests into a ragged Prefill batch while capacity permits."""
         admitted: list[Request] = []
@@ -70,6 +69,7 @@ class Scheduler:
         positions_list: list[int] = []
         seq_lens_list: list[int] = []
         prefix_lens_list: list[int] = []
+        req_pool_ids_list: list[int] = []
         out_locs: list[torch.Tensor] = []
 
         while self.waiting_queue and (
@@ -103,10 +103,17 @@ class Scheduler:
             if self.prefix_cache is not None and prefix_node is not None:
                 self.prefix_cache.inc_lock_ref(prefix_node)
 
+            req_pool_idx = self.page_table.alloc_req_slot()
             new_slots = self.kv_pool.alloc(need_tokens)
+
+            if prefix_len > 0:
+                matched_gpu = torch.tensor(matched_slots, dtype=torch.int32, device=self.device)
+                self.page_table.write_prefill(req_pool_idx, 0, matched_gpu)
+            self.page_table.write_prefill(req_pool_idx, prefix_len, new_slots)
+
+            req.req_pool_idx = req_pool_idx
             req.prefix_len = prefix_len
             req.prefix_node = prefix_node
-            req.kv_indices = matched_slots + new_slots.detach().cpu().tolist()
             req.status = RequestStatus.RUNNING
 
             admitted.append(req)
@@ -114,6 +121,7 @@ class Scheduler:
             positions_list.extend(range(prefix_len, len(full_tokens)))
             seq_lens_list.append(len(full_tokens))
             prefix_lens_list.append(prefix_len)
+            req_pool_ids_list.append(req_pool_idx)
             out_locs.append(new_slots)
 
         if not admitted:
@@ -125,31 +133,38 @@ class Scheduler:
             forward_mode=ForwardMode.PREFILL,
             input_ids=torch.tensor(input_ids_list, dtype=torch.long, device=self.device),
             positions=torch.tensor(positions_list, dtype=torch.long, device=self.device),
-            seq_lens=torch.tensor(seq_lens_list, dtype=torch.long, device=self.device),
-            prefix_lens=torch.tensor(prefix_lens_list, dtype=torch.long, device=self.device),
+            seq_lens=torch.tensor(seq_lens_list, dtype=torch.int32, device=self.device),
+            prefix_lens=torch.tensor(prefix_lens_list, dtype=torch.int32, device=self.device),
             out_cache_loc=torch.cat(out_locs, dim=0),
-            req_to_token=self._build_req_to_token(admitted),
+            req_pool_indices=torch.tensor(req_pool_ids_list, dtype=torch.int32, device=self.device),
+            page_table=self.page_table.table,
         )
 
     def _preempt_one_running(self) -> None:
         """Preempt the most recently admitted running request to relieve KV memory pressure."""
         victim = self.running_reqs.pop()
+        kv_len = victim.total_len - 1  # Last generated token has not been fed into KV cache yet
         if self.prefix_cache is not None:
             if victim.prefix_node is not None:
                 self.prefix_cache.dec_lock_ref(victim.prefix_node)
-            # Only free slots exclusively allocated by victim (prefix slots remain owned by RadixCache)
-            self.kv_pool.free(victim.kv_indices[victim.prefix_len :])
+            # Only free slots exclusively allocated by victim (prefix slots stay in RadixCache)
+            if kv_len > victim.prefix_len:
+                excl_slots = self.page_table.table[victim.req_pool_idx, victim.prefix_len : kv_len]
+                self.kv_pool.free(excl_slots)
         else:
-            self.kv_pool.free(victim.kv_indices)
+            if kv_len > 0:
+                all_slots = self.page_table.table[victim.req_pool_idx, :kv_len]
+                self.kv_pool.free(all_slots)
 
-        victim.kv_indices = []
+        self.page_table.free_req_slot(victim.req_pool_idx)
+        victim.req_pool_idx = -1
         victim.prefix_len = 0
         victim.prefix_node = None
         victim.status = RequestStatus.WAITING
         self.waiting_queue.appendleft(victim)
 
     def _schedule_decode(self) -> Optional[Batch]:
-        """Schedule one Decode token for every active running request (with preemption fallback)."""
+        """Schedule one Decode token for every active running request (zero GPU-CPU sync)."""
         if not self.running_reqs:
             return None
 
@@ -160,31 +175,31 @@ class Scheduler:
                 )
             self._preempt_one_running()
 
-        new_slots = self.kv_pool.alloc(len(self.running_reqs))
-        new_slots_cpu = new_slots.detach().cpu().tolist()
+        num_reqs = len(self.running_reqs)
+        new_slots = self.kv_pool.alloc(num_reqs)
 
-        input_ids_list: list[int] = []
-        positions_list: list[int] = []
-        seq_lens_list: list[int] = []
-        prefix_lens_list: list[int] = []
+        input_ids_list = [req.last_token_id for req in self.running_reqs]
+        seq_lens_list = [req.total_len for req in self.running_reqs]
+        positions_list = [sl - 1 for sl in seq_lens_list]
+        req_pool_ids_list = [req.req_pool_idx for req in self.running_reqs]
 
-        for req, slot in zip(self.running_reqs, new_slots_cpu):
-            req.kv_indices.append(slot)
-            cur_len = len(req.kv_indices)
-            input_ids_list.append(req.last_token_id)
-            positions_list.append(cur_len - 1)
-            seq_lens_list.append(cur_len)
-            prefix_lens_list.append(cur_len - 1)
+        req_pool_indices = torch.tensor(req_pool_ids_list, dtype=torch.int32, device=self.device)
+        positions = torch.tensor(positions_list, dtype=torch.long, device=self.device)
+        seq_lens = torch.tensor(seq_lens_list, dtype=torch.int32, device=self.device)
+
+        # Single vectorized GPU scatter into static page_table (zero D2H / H2D slot copy)
+        self.page_table.write_decode_batch(req_pool_indices, positions, new_slots)
 
         return Batch(
             reqs=list(self.running_reqs),
             forward_mode=ForwardMode.DECODE,
             input_ids=torch.tensor(input_ids_list, dtype=torch.long, device=self.device),
-            positions=torch.tensor(positions_list, dtype=torch.long, device=self.device),
-            seq_lens=torch.tensor(seq_lens_list, dtype=torch.long, device=self.device),
-            prefix_lens=torch.tensor(prefix_lens_list, dtype=torch.long, device=self.device),
+            positions=positions,
+            seq_lens=seq_lens,
+            prefix_lens=seq_lens - 1,
             out_cache_loc=new_slots,
-            req_to_token=self._build_req_to_token(self.running_reqs),
+            req_pool_indices=req_pool_indices,
+            page_table=self.page_table.table,
         )
 
     def get_next_batch(self) -> Optional[Batch]:
@@ -207,14 +222,16 @@ class Scheduler:
             req.append_token(token_id, eos_token_id=eos_token_id)
             if req.status.is_finished:
                 self.running_reqs.remove(req)
+                kv_len = req.total_len - 1
+                slots_gpu = self.page_table.table[req.req_pool_idx, :kv_len]
                 if self.prefix_cache is not None:
                     if req.prefix_node is not None:
                         self.prefix_cache.dec_lock_ref(req.prefix_node)
                         req.prefix_node = None
-                    # The very last generated token has not been fed through the model yet,
-                    # so `len(req.kv_indices) == len(req.all_token_ids) - 1`.
-                    self.prefix_cache.insert(req.all_token_ids[:-1], req.kv_indices)
+                    self.prefix_cache.insert(req.all_token_ids[:-1], slots_gpu)
                 else:
-                    self.kv_pool.free(req.kv_indices)
+                    self.kv_pool.free(slots_gpu)
+                self.page_table.free_req_slot(req.req_pool_idx)
+                req.req_pool_idx = -1
                 finished.append(req)
         return finished
