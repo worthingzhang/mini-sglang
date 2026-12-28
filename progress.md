@@ -20,5 +20,15 @@
   4. **Online Softmax `NaN` on Empty / All-Masked Tiles (`paged_attention.py`)**: Guarded `m_ij == -inf` (`safe_m_ij`, `alpha`) and `l_i == 0` division.
   5. **CUDA Graph + `TORCH_SDPA` Misconfiguration (`model_runner.py`)**: Added explicit `ValueError` guard before stream capture since `TorchSDPABackend` uses `.item()` sync.
 
+## Phase 2: Deep Profiling — DONE (PyTorch Profiler Trace Quantitative Analysis)
+- Wrote `scripts/analyze_traces.py` to parse real `Qwen3-8B` Chrome Traces (`traces/baseline_qwen3_8b_trace.json` & `traces/optimized_int8_cudagraph_qwen3_8b_trace.json`) via CUDA stream interval union (not trace file size).
+- Key measured findings (`Qwen3-8B`, `B=8`, 5 Decode steps):
+  - GPU Utilization jumped **19.15% → 83.67%**; GPU Idle Gap dropped **124.91 ms → 4.18 ms (29.9×)**.
+  - `aten::item` implicit syncs: **576/step → 0/step**; `cudaStreamSynchronize`: **581 → 5/step**; `cudaLaunchKernel`: **4,045 → 4/step + 1 `cudaGraphLaunch`**.
+  - Post-optimization GPU busy (21.42 ms/step) shifted to: **GEMM 83.0% (17.78 ms)**, **Norm/RoPE/Elementwise 12.3% (2.63 ms)**, **Triton INT8 Attention 4.4% (0.95 ms)**, **Triton INT8 Quant+Store 0.25% (0.053 ms)**.
+- Generated `docs/assets/profiling_breakdown.png`, `reports/profiling_analysis.json`, and `docs/profiling.md`.
+- Note: `nsys`/`ncu` binaries are present (`/usr/local/cuda/bin/`), blocked from live capture while all 8 GPUs are occupied by other users.
+
 ## Next
-- **Phase 2**: Deep quantitative analysis of the real `Qwen3-8B` Chrome Traces (`traces/baseline_qwen3_8b_trace.json` & `traces/optimized_int8_cudagraph_qwen3_8b_trace.json`), generate breakdown charts, and write `docs/profiling.md`. Check `nsys`/`ncu` capability and GPU availability.
+- **Phase 4**: Build the Decode analytical memory-traffic & roofline model (`scripts/analyze_int8_boundary.py`), calibrate against real RTX 4090 Qwen3-8B data, generate `Batch × Context` speedup heatmap (`docs/assets/int8_speedup_heatmap.png`), and answer all 7 INT8 boundary questions.
+- **Phase 3 & 5 & 6**: Implement clean, runnable V0–V4 ablation script, Triton Split-KV / GQA optimization & hot/cold microbenchmark, and FineWeb-Edu PPL script (run live if GPU frees up; otherwise document exact status honestly).
