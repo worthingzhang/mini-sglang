@@ -1,0 +1,319 @@
+{
+  "model": "/data/shared/Qwen3-8B",
+  "seq_len": 501,
+  "num_layers": 36,
+  "num_kv_heads": 8,
+  "head_dim": 128,
+  "layers": {
+    "layer_0": {
+      "K_dist": {
+        "min": -218.0,
+        "max": 232.0,
+        "std": 13.8334,
+        "p99": 16.25,
+        "p99_9": 200.0,
+        "outlier_gt_6sigma_pct": 0.714,
+        "head_max_ratio": 2.071,
+        "channel_max_ratio": 133.166
+      },
+      "V_dist": {
+        "min": -0.2656,
+        "max": 0.3086,
+        "std": 0.0267,
+        "p99": 0.0947,
+        "p99_9": 0.1885,
+        "outlier_gt_6sigma_pct": 0.2006,
+        "head_max_ratio": 1.881,
+        "channel_max_ratio": 4.547
+      },
+      "K_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999336,
+          "mse": 0.2541427,
+          "max_abs_err": 1.0,
+          "rel_l2": 0.036442
+        },
+        "per_head": {
+          "cos_sim": 0.999562,
+          "mse": 0.1679699,
+          "max_abs_err": 1.0,
+          "rel_l2": 0.029627
+        },
+        "per_token_head": {
+          "cos_sim": 0.999697,
+          "mse": 0.1160853,
+          "max_abs_err": 0.90625,
+          "rel_l2": 0.024629
+        }
+      },
+      "V_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999652,
+          "mse": 5e-07,
+          "max_abs_err": 0.00195,
+          "rel_l2": 0.026359
+        },
+        "per_head": {
+          "cos_sim": 0.999768,
+          "mse": 3e-07,
+          "max_abs_err": 0.00195,
+          "rel_l2": 0.021546
+        },
+        "per_token_head": {
+          "cos_sim": 0.999932,
+          "mse": 1e-07,
+          "max_abs_err": 0.00122,
+          "rel_l2": 0.011619
+        }
+      }
+    },
+    "layer_8": {
+      "K_dist": {
+        "min": -45.0,
+        "max": 39.25,
+        "std": 2.9423,
+        "p99": 8.875,
+        "p99_9": 35.75,
+        "outlier_gt_6sigma_pct": 0.7072,
+        "head_max_ratio": 1.586,
+        "channel_max_ratio": 28.235
+      },
+      "V_dist": {
+        "min": -3.0625,
+        "max": 2.0312,
+        "std": 0.2525,
+        "p99": 0.7344,
+        "p99_9": 1.0781,
+        "outlier_gt_6sigma_pct": 0.0086,
+        "head_max_ratio": 2.166,
+        "channel_max_ratio": 3.681
+      },
+      "K_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999397,
+          "mse": 0.010442,
+          "max_abs_err": 0.25,
+          "rel_l2": 0.034724
+        },
+        "per_head": {
+          "cos_sim": 0.999589,
+          "mse": 0.0071214,
+          "max_abs_err": 0.25,
+          "rel_l2": 0.028676
+        },
+        "per_token_head": {
+          "cos_sim": 0.999772,
+          "mse": 0.0039415,
+          "max_abs_err": 0.1875,
+          "rel_l2": 0.021334
+        }
+      },
+      "V_quant": {
+        "per_tensor": {
+          "cos_sim": 0.99962,
+          "mse": 4.86e-05,
+          "max_abs_err": 0.01562,
+          "rel_l2": 0.027598
+        },
+        "per_head": {
+          "cos_sim": 0.999849,
+          "mse": 1.93e-05,
+          "max_abs_err": 0.01562,
+          "rel_l2": 0.017382
+        },
+        "per_token_head": {
+          "cos_sim": 0.99997,
+          "mse": 3.8e-06,
+          "max_abs_err": 0.01172,
+          "rel_l2": 0.007679
+        }
+      }
+    },
+    "layer_17": {
+      "K_dist": {
+        "min": -18.75,
+        "max": 22.375,
+        "std": 1.887,
+        "p99": 7.1562,
+        "p99_9": 10.625,
+        "outlier_gt_6sigma_pct": 0.0598,
+        "head_max_ratio": 2.023,
+        "channel_max_ratio": 137.198
+      },
+      "V_dist": {
+        "min": -26.375,
+        "max": 38.0,
+        "std": 0.515,
+        "p99": 1.5156,
+        "p99_9": 2.6562,
+        "outlier_gt_6sigma_pct": 0.0552,
+        "head_max_ratio": 18.015,
+        "channel_max_ratio": 26.873
+      },
+      "K_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999639,
+          "mse": 0.0025734,
+          "max_abs_err": 0.125,
+          "rel_l2": 0.026876
+        },
+        "per_head": {
+          "cos_sim": 0.999804,
+          "mse": 0.0013949,
+          "max_abs_err": 0.125,
+          "rel_l2": 0.019787
+        },
+        "per_token_head": {
+          "cos_sim": 0.999943,
+          "mse": 0.0004027,
+          "max_abs_err": 0.08594,
+          "rel_l2": 0.010631
+        }
+      },
+      "V_quant": {
+        "per_tensor": {
+          "cos_sim": 0.986255,
+          "mse": 0.007433,
+          "max_abs_err": 0.15625,
+          "rel_l2": 0.167404
+        },
+        "per_head": {
+          "cos_sim": 0.997945,
+          "mse": 0.0010931,
+          "max_abs_err": 0.15625,
+          "rel_l2": 0.064196
+        },
+        "per_token_head": {
+          "cos_sim": 0.999961,
+          "mse": 2.05e-05,
+          "max_abs_err": 0.15625,
+          "rel_l2": 0.008792
+        }
+      }
+    },
+    "layer_26": {
+      "K_dist": {
+        "min": -14.6875,
+        "max": 18.125,
+        "std": 1.7861,
+        "p99": 6.5312,
+        "p99_9": 11.3125,
+        "outlier_gt_6sigma_pct": 0.1372,
+        "head_max_ratio": 1.381,
+        "channel_max_ratio": 115.279
+      },
+      "V_dist": {
+        "min": -12.3125,
+        "max": 11.3125,
+        "std": 1.3661,
+        "p99": 3.9375,
+        "p99_9": 5.7812,
+        "outlier_gt_6sigma_pct": 0.0109,
+        "head_max_ratio": 1.824,
+        "channel_max_ratio": 2.855
+      },
+      "K_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999739,
+          "mse": 0.0016689,
+          "max_abs_err": 0.07812,
+          "rel_l2": 0.022856
+        },
+        "per_head": {
+          "cos_sim": 0.999805,
+          "mse": 0.001246,
+          "max_abs_err": 0.09375,
+          "rel_l2": 0.019749
+        },
+        "per_token_head": {
+          "cos_sim": 0.999939,
+          "mse": 0.000388,
+          "max_abs_err": 0.07129,
+          "rel_l2": 0.01102
+        }
+      },
+      "V_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999788,
+          "mse": 0.0007911,
+          "max_abs_err": 0.0625,
+          "rel_l2": 0.020588
+        },
+        "per_head": {
+          "cos_sim": 0.99988,
+          "mse": 0.0004491,
+          "max_abs_err": 0.0625,
+          "rel_l2": 0.015512
+        },
+        "per_token_head": {
+          "cos_sim": 0.999973,
+          "mse": 0.000101,
+          "max_abs_err": 0.0625,
+          "rel_l2": 0.007356
+        }
+      }
+    },
+    "layer_35": {
+      "K_dist": {
+        "min": -31.5,
+        "max": 32.0,
+        "std": 2.5623,
+        "p99": 13.4375,
+        "p99_9": 24.125,
+        "outlier_gt_6sigma_pct": 0.7801,
+        "head_max_ratio": 1.43,
+        "channel_max_ratio": 63.504
+      },
+      "V_dist": {
+        "min": -57.0,
+        "max": 32.5,
+        "std": 3.5542,
+        "p99": 10.8125,
+        "p99_9": 16.75,
+        "outlier_gt_6sigma_pct": 0.0251,
+        "head_max_ratio": 3.257,
+        "channel_max_ratio": 4.427
+      },
+      "K_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999594,
+          "mse": 0.0053313,
+          "max_abs_err": 0.12598,
+          "rel_l2": 0.028494
+        },
+        "per_head": {
+          "cos_sim": 0.999688,
+          "mse": 0.0041006,
+          "max_abs_err": 0.12598,
+          "rel_l2": 0.02499
+        },
+        "per_token_head": {
+          "cos_sim": 0.999849,
+          "mse": 0.001988,
+          "max_abs_err": 0.125,
+          "rel_l2": 0.0174
+        }
+      },
+      "V_quant": {
+        "per_tensor": {
+          "cos_sim": 0.999335,
+          "mse": 0.0168207,
+          "max_abs_err": 0.25,
+          "rel_l2": 0.036485
+        },
+        "per_head": {
+          "cos_sim": 0.999791,
+          "mse": 0.0052916,
+          "max_abs_err": 0.25,
+          "rel_l2": 0.020464
+        },
+        "per_token_head": {
+          "cos_sim": 0.999972,
+          "mse": 0.0007074,
+          "max_abs_err": 0.25,
+          "rel_l2": 0.007482
+        }
+      }
+    }
+  }
+}

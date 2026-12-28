@@ -1,0 +1,286 @@
+{
+  "model": "/data/shared/Qwen3-8B",
+  "gpu": "NVIDIA GeForce RTX 4090",
+  "triton_sweep": {
+    "sweep": {
+      "bf16": [
+        {
+          "block_n": 32,
+          "num_warps": 2,
+          "latency_us": 88.58,
+          "bandwidth_gbs": 757.6
+        },
+        {
+          "block_n": 32,
+          "num_warps": 4,
+          "latency_us": 102.94,
+          "bandwidth_gbs": 651.9
+        },
+        {
+          "block_n": 32,
+          "num_warps": 8,
+          "latency_us": 156.77,
+          "bandwidth_gbs": 428.1
+        },
+        {
+          "block_n": 64,
+          "num_warps": 2,
+          "latency_us": 94.9,
+          "bandwidth_gbs": 707.2
+        },
+        {
+          "block_n": 64,
+          "num_warps": 4,
+          "latency_us": 80.84,
+          "bandwidth_gbs": 830.1
+        },
+        {
+          "block_n": 64,
+          "num_warps": 8,
+          "latency_us": 105.11,
+          "bandwidth_gbs": 638.4
+        },
+        {
+          "block_n": 128,
+          "num_warps": 2,
+          "latency_us": 94.75,
+          "bandwidth_gbs": 708.3
+        },
+        {
+          "block_n": 128,
+          "num_warps": 4,
+          "latency_us": 122.21,
+          "bandwidth_gbs": 549.1
+        },
+        {
+          "block_n": 128,
+          "num_warps": 8,
+          "latency_us": 99.79,
+          "bandwidth_gbs": 672.5
+        }
+      ],
+      "int8": [
+        {
+          "block_n": 32,
+          "num_warps": 2,
+          "latency_us": 100.51,
+          "bandwidth_gbs": 339.1
+        },
+        {
+          "block_n": 32,
+          "num_warps": 4,
+          "latency_us": 112.79,
+          "bandwidth_gbs": 302.1
+        },
+        {
+          "block_n": 32,
+          "num_warps": 8,
+          "latency_us": 186.98,
+          "bandwidth_gbs": 182.3
+        },
+        {
+          "block_n": 64,
+          "num_warps": 2,
+          "latency_us": 96.0,
+          "bandwidth_gbs": 355.0
+        },
+        {
+          "block_n": 64,
+          "num_warps": 4,
+          "latency_us": 72.65,
+          "bandwidth_gbs": 469.1
+        },
+        {
+          "block_n": 64,
+          "num_warps": 8,
+          "latency_us": 126.13,
+          "bandwidth_gbs": 270.2
+        },
+        {
+          "block_n": 128,
+          "num_warps": 2,
+          "latency_us": 97.69,
+          "bandwidth_gbs": 348.8
+        },
+        {
+          "block_n": 128,
+          "num_warps": 4,
+          "latency_us": 98.02,
+          "bandwidth_gbs": 347.7
+        },
+        {
+          "block_n": 128,
+          "num_warps": 8,
+          "latency_us": 97.1,
+          "bandwidth_gbs": 351.0
+        }
+      ]
+    },
+    "best_bf16": {
+      "block_n": 64,
+      "num_warps": 4,
+      "latency_us": 80.84,
+      "bandwidth_gbs": 830.1
+    },
+    "best_int8": {
+      "block_n": 64,
+      "num_warps": 4,
+      "latency_us": 72.65,
+      "bandwidth_gbs": 469.1
+    }
+  },
+  "precision": {
+    "single_op_cos_bf16": 0.999999,
+    "single_op_cos_int8": 0.999958,
+    "e2e_bf16_opt_vs_baseline": {
+      "token_match_rate": 0.7545,
+      "exact_seq_match": "4/7",
+      "details": [
+        {
+          "prompt_type": "short_0",
+          "prompt_tokens": 5,
+          "token_match": "22/32",
+          "exact_match": false,
+          "ref_preview": " Paris. The capital of Italy is Rome. The capital of Spain i",
+          "cand_preview": " Paris. The capital of Italy is Rome. The capital of Germany"
+        },
+        {
+          "prompt_type": "short_1",
+          "prompt_tokens": 7,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": " 42    \\]  **Final Answer** The total number of students who",
+          "cand_preview": " 42    \\]  **Final Answer** The total number of students who"
+        },
+        {
+          "prompt_type": "short_2",
+          "prompt_tokens": 11,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": ": A. def B. function C. define D. func Answer: A  Which of t",
+          "cand_preview": ": A. def B. function C. define D. func Answer: A  Which of t"
+        },
+        {
+          "prompt_type": "short_3",
+          "prompt_tokens": 6,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": " Au, which comes from the Latin word for gold, \"aurum.\" The ",
+          "cand_preview": " Au, which comes from the Latin word for gold, \"aurum.\" The "
+        },
+        {
+          "prompt_type": "short_4",
+          "prompt_tokens": 8,
+          "token_match": "5/32",
+          "exact_match": false,
+          "ref_preview": " Celsius. If the temperature in a pot is 80 degrees Celsius,",
+          "cand_preview": " Celsius. If the temperature is 20 degrees Celsius, how many"
+        },
+        {
+          "prompt_type": "short_5",
+          "prompt_tokens": 8,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": " ma. If a force of 10 N is applied to a 2 kg object, what is",
+          "cand_preview": " ma. If a force of 10 N is applied to a 2 kg object, what is"
+        },
+        {
+          "prompt_type": "long",
+          "prompt_tokens": 390,
+          "token_match": "14/32",
+          "exact_match": false,
+          "ref_preview": " PagedAttention, RadixAttention, and CUDA Graphs, which toge",
+          "cand_preview": " PagedAttention, RadixAttention, and CUDA Graphs, which are "
+        }
+      ]
+    },
+    "e2e_int8_opt_vs_baseline": {
+      "token_match_rate": 0.8036,
+      "exact_seq_match": "5/7",
+      "details": [
+        {
+          "prompt_type": "short_0",
+          "prompt_tokens": 5,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": " Paris. The capital of Italy is Rome. The capital of Spain i",
+          "cand_preview": " Paris. The capital of Italy is Rome. The capital of Spain i"
+        },
+        {
+          "prompt_type": "short_1",
+          "prompt_tokens": 7,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": " 42    \\]  **Final Answer** The total number of students who",
+          "cand_preview": " 42    \\]  **Final Answer** The total number of students who"
+        },
+        {
+          "prompt_type": "short_2",
+          "prompt_tokens": 11,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": ": A. def B. function C. define D. func Answer: A  Which of t",
+          "cand_preview": ": A. def B. function C. define D. func Answer: A  Which of t"
+        },
+        {
+          "prompt_type": "short_3",
+          "prompt_tokens": 6,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": " Au, which comes from the Latin word for gold, \"aurum.\" The ",
+          "cand_preview": " Au, which comes from the Latin word for gold, \"aurum.\" The "
+        },
+        {
+          "prompt_type": "short_4",
+          "prompt_tokens": 8,
+          "token_match": "5/32",
+          "exact_match": false,
+          "ref_preview": " Celsius. If the temperature in a pot is 80 degrees Celsius,",
+          "cand_preview": " Celsius. If the temperature is 100 degrees Celsius, what is"
+        },
+        {
+          "prompt_type": "short_5",
+          "prompt_tokens": 8,
+          "token_match": "32/32",
+          "exact_match": true,
+          "ref_preview": " ma. If a force of 10 N is applied to a 2 kg object, what is",
+          "cand_preview": " ma. If a force of 10 N is applied to a 2 kg object, what is"
+        },
+        {
+          "prompt_type": "long",
+          "prompt_tokens": 390,
+          "token_match": "15/32",
+          "exact_match": false,
+          "ref_preview": " PagedAttention, RadixAttention, and CUDA Graphs, which toge",
+          "cand_preview": " PagedAttention, RadixAttention, and CUDA Graphs, which toge"
+        }
+      ]
+    }
+  },
+  "layered_benchmark": {
+    "bf16_baseline": {
+      "kv_mem_gb": 2.0,
+      "max_kv_tokens": 14563,
+      "prefill_ms": 414.69,
+      "decode_tpot_ms": 100.94,
+      "decode_throughput_tok_s": 79.3,
+      "e2e_throughput_tok_s": 75.6
+    },
+    "bf16_triton_cudagraph": {
+      "kv_mem_gb": 2.0,
+      "max_kv_tokens": 14563,
+      "prefill_ms": 372.24,
+      "decode_tpot_ms": 22.37,
+      "decode_throughput_tok_s": 357.6,
+      "e2e_throughput_tok_s": 287.4
+    },
+    "int8_triton_cudagraph": {
+      "kv_mem_gb": 2.0,
+      "max_kv_tokens": 28679,
+      "prefill_ms": 372.86,
+      "decode_tpot_ms": 22.11,
+      "decode_throughput_tok_s": 361.9,
+      "e2e_throughput_tok_s": 290.0
+    }
+  }
+}
