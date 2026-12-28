@@ -1,4 +1,4 @@
-"""Top-level MiniSGLEngine facade wiring Tokenizer, ModelRunner, KVPool, RadixCache, and Scheduler."""
+"""Top-level MiniSGLEngine facade wiring Tokenizer, ModelRunner, KVPool, StaticPageTable, RadixCache, & Scheduler."""
 
 from __future__ import annotations
 
@@ -8,11 +8,12 @@ from typing import Optional
 import torch
 from transformers import AutoTokenizer
 
-from minisgl.config import EngineConfig, SamplingParams
+from minisgl.config import EngineConfig, KVCacheDtype, SamplingParams
 from minisgl.core.request import GenerationOutput, Request
 from minisgl.distributed.parallel_state import ParallelState
 from minisgl.engine.model_runner import ModelRunner
-from minisgl.memory.kv_cache import PagedKVCachePool
+from minisgl.memory.kv_cache import BaseKVCachePool, PagedKVCachePool, QuantizedKVCachePool
+from minisgl.memory.page_table import StaticPageTable
 from minisgl.memory.radix_cache import RadixCache
 from minisgl.models.qwen3 import Qwen3ForCausalLM
 from minisgl.scheduler.scheduler import Scheduler
@@ -58,19 +59,49 @@ class MiniSGLEngine:
         )
         hf_cfg = model.hf_config
         head_dim = getattr(hf_cfg, "head_dim", hf_cfg.hidden_size // hf_cfg.num_attention_heads)
+        num_kv_heads = hf_cfg.num_key_value_heads // config.parallel.tp_size
 
-        kv_pool = PagedKVCachePool(
-            num_layers=hf_cfg.num_hidden_layers,
-            max_total_tokens=config.max_total_tokens,
-            num_kv_heads=hf_cfg.num_key_value_heads // config.parallel.tp_size,
-            head_dim=head_dim,
-            dtype=dtype,
+        kv_pool: BaseKVCachePool
+        if config.kv_cache_dtype == KVCacheDtype.INT8:
+            kv_pool = QuantizedKVCachePool(
+                num_layers=hf_cfg.num_hidden_layers,
+                max_total_tokens=config.max_total_tokens,
+                num_kv_heads=num_kv_heads,
+                head_dim=head_dim,
+                device=config.device,
+                allocate_on_init=True,
+            )
+        else:
+            kv_pool = PagedKVCachePool(
+                num_layers=hf_cfg.num_hidden_layers,
+                max_total_tokens=config.max_total_tokens,
+                num_kv_heads=num_kv_heads,
+                head_dim=head_dim,
+                dtype=dtype,
+                device=config.device,
+                allocate_on_init=True,
+            )
+
+        page_table = StaticPageTable(
+            max_num_reqs=config.max_num_reqs,
+            max_seq_len=config.max_seq_len,
             device=config.device,
-            allocate_on_init=True,
         )
         prefix_cache = RadixCache(kv_pool=kv_pool) if config.enable_radix_cache else None
-        scheduler = Scheduler(config=config, kv_pool=kv_pool, prefix_cache=prefix_cache)
+        scheduler = Scheduler(
+            config=config,
+            kv_pool=kv_pool,
+            prefix_cache=prefix_cache,
+            page_table=page_table,
+        )
         model_runner = ModelRunner(config=config, model=model, kv_pool=kv_pool)
+
+        if config.enable_cuda_graph:
+            model_runner.capture_cuda_graphs(
+                page_table=page_table,
+                vocab_size=hf_cfg.vocab_size,
+                dtype=dtype,
+            )
 
         return cls(
             config=config,

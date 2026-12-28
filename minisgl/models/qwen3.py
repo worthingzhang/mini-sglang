@@ -201,7 +201,23 @@ class Qwen3ForCausalLM(BaseCausalLM):
         device: str | torch.device = "cuda:0",
     ) -> Qwen3ForCausalLM:
         hf_config = AutoConfig.from_pretrained(model_path)
-        model = cls(hf_config).to(dtype=dtype, device=device)
+        # Fast meta-device init directly in target dtype avoids 32GB FP32 allocation
+        prev_dtype = torch.get_default_dtype()
+        try:
+            torch.set_default_dtype(dtype)
+            with torch.device("meta"):
+                model = cls(hf_config)
+        finally:
+            torch.set_default_dtype(prev_dtype)
+        model = model.to_empty(device=device)
+        # Re-materialize RoPE inv_freq buffer in fp32 on target device
+        rot = model.model.rotary_emb
+        rot.inv_freq = 1.0 / (
+            rot.rope_theta
+            ** (torch.arange(0, rot.head_dim, 2, dtype=torch.float32, device=device) / rot.head_dim)
+        )
+        if model.tie_word_embeddings:
+            model.lm_head.weight = model.model.embed_tokens.weight
         model.load_weights(model_path)
         model.eval()
         return model
