@@ -40,9 +40,16 @@
 - **Phase 8**: Wrote `docs/interview_guide.md` (30s/2m/5m pitches, full request lifecycle, architecture diagram, top 3 hard problems & perf wins, real failures, vLLM/SGLang comparison, production gaps, 1-week plan, and 30 deep engineering Q&A).
 - **Phase 9**: Rewrote `README.md` for technical interviewers, wrote `docs/resume.md`, fixed all local `file://` absolute links and corrected `HBM` -> `GDDR6X` in `reports/interview_artifacts.md`.
 
-## Remaining Live GPU Runs (Blocked Only by Server GPU Occupancy)
-- All 8 RTX 4090 GPUs remained occupied by other users' jobs throughout the session. Once a GPU is idle, run:
-  1. `PYTHONPATH=. python3 scripts/run_ablation_v0_v4.py --batches 1 4 8 16 --ctxs 512 2048 4096`
-  2. `PYTHONPATH=. python3 scripts/bench_triton_kernels.py`
-  3. `PYTHONPATH=. python3 scripts/eval_precision_ppl.py --num-samples 8 --prefix-len 512 --eval-len 128`
-  4. Optional `ncu` hardware counter capture on `paged_attention_decode_kernel`.
+## Final Acceptance Phase (Audited & Live P0/P1 GPU Runs Completed) — DONE
+- **Step 1**: Pushed `phase2-engineering-deepdive` cleanly to `origin/phase2-engineering-deepdive` (`main` untouched, zero >1MB files/weights/traces).
+- **Step 2 (Rigorous Audit)**:
+  - Fixed GB vs GiB unit precision & excluded sparse `embed_tokens` (`1,244,659,712 B`): exact active Decode weights = `15,136,811,008 B` (`15.137 GB` / `14.097 GiB`), exact BF16 crossover = `102,653` tokens (INT8 = `202,147`).
+  - Explicitly distinguished 4 hardware utilization metrics (`GPU Timeline Active Ratio` vs `SM Occupancy` vs `Compute Throughput` vs `DRAM Bandwidth`).
+  - Quantified Eager PyTorch Profiler CPU perturbation (`53.56 ms/step`) explaining `100.94 ms` unprofiled TPOT vs `124.91 ms` Profiling Idle Gap.
+  - Replaced in-sample check with 9-shape independent out-of-sample validation (BF16 7.14% / INT8 5.74% mean error; 17.76% at `B=1, L=4096` explained by SM under-utilization without Split-KV).
+- **Step 3 (Live P0/P1 GPU Experiments on Idle GPU 0 & GPU 1)**:
+  - **V1–V4 48-cell Ablation (`out_len=128`)**: Completed (`reports/ablation_v0_v4.json/.csv`). Proved BF16 OOM → INT8 OK at `B=8, L=4096` (278.2 tok/s) and `B=16, L=2048` (618.2 tok/s).
+  - **Split-KV Correctness + Cold/Hot L2 + `num_splits` Sweep**: 4/4 GPU tests PASS; `5.16×` BF16 / `5.33×` INT8 speedup at `B=1, L=8192` Cold L2 (`num_splits=8` optimal U-curve); `0.85×–0.88×` negative result at `B=16, L=1024` Hot L2.
+  - **WikiText-2-raw-v1 test PPL & KL (8 passages × 128 Decode tokens = 1,024 tokens)**: `BF16 SDPA = 12.757`, `BF16 Triton = 12.722` (`mean_kl_impl=0.00106`), `INT8 Triton = 12.668` (`mean_kl_quant=0.00653`).
+  - **Pending (Blocked by Environment)**: `ncu` hardware counters (`ERR_NVGPUCTRPERM`), FlashInfer/FlashAttention comparison (not installed).
+- **Step 4**: Created `docs/interview_evidence.md` (4 deep-dive interview cases × 5 follow-up questions each, strict fact vs analysis vs speculation separation).

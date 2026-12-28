@@ -64,8 +64,8 @@ User Prompts + SamplingParams
 
 | 指标（单步 Decode 均值） | BF16 Baseline (`TorchSDPA` Eager) | INT8 + Triton + CUDA Graph | 改善幅度 |
 | :--- | :---: | :---: | :---: |
-| **GPU 时间线利用率** | **19.15%** | **83.67%** | **4.37×** |
-| **GPU Idle Gap（CPU 空泡）** | **124.91 ms (80.85%)** | **4.18 ms (16.33%)** | **空泡减少 29.9×** |
+| **GPU 时间线活跃比例** | **19.15%** | **83.67%** | **4.37×** |
+| **GPU Idle Gap（含 Profiler 扰动；无 Profiler 约 71.4 ms）** | **124.91 ms (80.85%)** | **4.18 ms (16.33%)** | **空泡减少 29.9×** |
 | **`aten::item` 隐式同步 / 步** | **576 次** | **0 次** | 彻底消除 |
 | **`cudaLaunchKernel` / 步** | **4,045 次** | **4 次 + 1 `cudaGraphLaunch`** | **减少 1,011×** |
 | **优化后第一瓶颈转移** | CPU 同步与 Launch 风暴 | **GEMM 权重访存占 GPU 时间 83.0% (17.78 ms)** | 逼近 4090 GDDR6X 物理下界 |
@@ -86,14 +86,15 @@ User Prompts + SamplingParams
 
 ![INT8 Speedup & RTX 4090 OOM Boundary Heatmap](docs/assets/int8_speedup_heatmap.png)
 
-* **为何短上下文（`B=8, L≈340`）INT8 仅提速 1.16%**：`Qwen3-8B` BF16 权重占 17.59 GB，KV 访存要到 **$B \times L = 119,275$ tokens** 才追平权重访存；在 24 GiB RTX 4090 上可用 KV 预算约 5 GiB，**INT8 的决定性价值是 1.97× 容量**（解锁 BF16 OOM 的高并发/长上下文负载），而在 80–96 GB 工业卡（H100/H20）跨越 119K 交叉点后才会同时兑现显著的端到端延迟加速。详见 [docs/benchmark.md](docs/benchmark.md)。
+* **为何短上下文（`B=8, L=512`）INT8 仅提速 1.4%**：`Qwen3-8B` Decode 实际活跃权重（排除稀疏 `embed_tokens`）占 **15.137 GB（14.097 GiB）**，BF16 KV 访存要到 **$B \times L = 102,653$ tokens** 才追平活跃权重访存；在 24 GiB RTX 4090 上，**INT8 的决定性价值是 1.97× 容量**（48 格点实测中直接解锁 BF16 OOM 的 `B=8, L=4096` 与 `B=16, L=2048` 达 **618.2 tok/s**），且在 `B=1, L=4096` 和 `B=4, L=4096` 已实测提速 **5.6%–6.1%**。详见 [docs/benchmark.md](docs/benchmark.md)。
 
 ---
 
 ## 五、 精度验证
 * **Qwen3-0.6B 基线对齐**：单请求与多请求 Continuous Batching + RadixCache 复用均 **100% 逐 token 对齐 HuggingFace `transformers`**。
 * **Qwen3-8B 单算子精度**（vs PyTorch FP32 Reference）：Triton BF16 余弦相似度 **0.999999**，Triton INT8（片上反量化）**0.999958**。
-* **Qwen3-8B 端到端生成**（6 条短 QA + 1 条 390-token 长摘要）：事实/任务准确率 **7/7 (100%)**；另提供 `fineweb-edu` 真实数据集 PPL & KL 误差剥离脚本 [scripts/eval_precision_ppl.py](scripts/eval_precision_ppl.py)。
+* **Qwen3-8B WikiText-2-raw-v1 test PPL**（8 段 × 128 Decode tokens = 1,024 tokens）：`BF16 SDPA = 12.757`、`BF16 Triton = 12.722`（`mean_kl_impl = 0.00106`）、**`INT8 Triton = 12.668`**（`mean_kl_quant = 0.00653`，精度几乎无损）。
+* **Split-KV 微基准（RTX 4090 冷 L2）**：`B=1, L=8192` 下 BF16 提速 **5.16×**（513 → 99.3 µs）、INT8 提速 **5.33×**（431 → 80.9 µs），同时实测证实 `B=16, L=1024` 存在 0.85× 负收益。
 
 ---
 
@@ -109,6 +110,7 @@ User Prompts + SamplingParams
 * [docs/benchmark.md](docs/benchmark.md) —— 性能消融、INT8 访存边界模型、Triton 超参负结果与 Split-KV
 * [docs/engineering_retrospective.md](docs/engineering_retrospective.md) —— 6 个真实工程排错与性能复盘案例
 * [docs/interview_guide.md](docs/interview_guide.md) —— 项目演讲稿 + 架构图 + 30 个高质量系统面试题
+* [docs/interview_evidence.md](docs/interview_evidence.md) —— 4 大核心面试案例深度证据手册（含连续 5 问与未验证项诚实声明）
 * [docs/resume.md](docs/resume.md) —— 简历描述参考（每条均对应实测与源码）
 
 ---

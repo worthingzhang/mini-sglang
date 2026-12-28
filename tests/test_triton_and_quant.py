@@ -9,7 +9,11 @@ import torch.nn.functional as F
 from minisgl.config import AttentionBackendType, EngineConfig, KVCacheDtype, SamplingParams
 from minisgl.engine.engine import MiniSGLEngine
 from minisgl.kernels.kv_quant import quant_and_store_kv
-from minisgl.kernels.paged_attention import paged_attention_decode, paged_attention_prefill
+from minisgl.kernels.paged_attention import (
+    paged_attention_decode,
+    paged_attention_decode_splitk,
+    paged_attention_prefill,
+)
 from minisgl.memory.kv_cache import PagedKVCachePool, QuantizedKVCachePool
 from minisgl.memory.page_table import StaticPageTable
 
@@ -125,6 +129,26 @@ def test_triton_paged_attention_decode_matches_reference(use_int8: bool) -> None
         assert cos > 0.999, f"INT8 PagedAttention cos too low: {cos}"
     else:
         assert cos > 0.9999, f"BF16 PagedAttention cos too low: {cos}"
+
+    # Verify Split-KV (num_splits=8) matches reference with same accuracy
+    out_spk = paged_attention_decode_splitk(
+        q=q,
+        k_cache=k_buf,
+        v_cache=v_buf,
+        page_table=pt.table,
+        req_pool_indices=torch.tensor(req_pool_ids, dtype=torch.int32, device=device),
+        seq_lens=torch.tensor(seq_lens_list, dtype=torch.int32, device=device),
+        k_scale_cache=k_sc,
+        v_scale_cache=v_sc,
+        num_splits=8,
+        block_n=64,
+        num_warps=4,
+    )
+    cos_spk = F.cosine_similarity(ref.reshape(1, -1), out_spk.float().reshape(1, -1)).item()
+    if use_int8:
+        assert cos_spk > 0.999, f"INT8 Split-KV PagedAttention cos too low: {cos_spk}"
+    else:
+        assert cos_spk > 0.9999, f"BF16 Split-KV PagedAttention cos too low: {cos_spk}"
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for CUDA Graph")

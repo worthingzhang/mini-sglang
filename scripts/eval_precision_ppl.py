@@ -29,15 +29,18 @@ from minisgl.models.qwen3 import Qwen3ForCausalLM
 
 
 def load_eval_texts(num_samples: int = 8) -> list[str]:
-    """Load real English web passages from local fineweb-edu cache if available."""
-    parquet_files = glob.glob(
-        os.path.expanduser("~/.cache/huggingface/hub/datasets--HuggingFaceFW--fineweb-edu/snapshots/*/*/*.parquet")
-    )
-    if parquet_files:
-        import pandas as pd
-        df = pd.read_parquet(parquet_files[0], columns=["text"]).head(num_samples)
-        return [str(t) for t in df["text"].tolist() if len(str(t)) > 200]
-    raise FileNotFoundError("No local fineweb-edu parquet found.")
+    """Load WikiText-2-raw-v1 test split (standard LLM PPL benchmark) as long passages."""
+    from datasets import load_dataset
+
+    ds = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
+    full_text = "\n".join(line for line in ds["text"] if line and line.strip())
+    # Split into non-overlapping ~4000-char (~800+ token) chunks
+    chunk_size = 4000
+    chunks = [
+        full_text[i : i + chunk_size]
+        for i in range(0, len(full_text) - chunk_size, chunk_size)
+    ]
+    return chunks[:num_samples]
 
 
 @torch.inference_mode()

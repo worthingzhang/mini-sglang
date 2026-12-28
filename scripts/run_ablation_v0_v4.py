@@ -77,83 +77,84 @@ def build_engine(model, tokenizer, variant_name: str, bs: int, max_seq_len: int,
 def run_cell(model, tokenizer, variant: str, bs: int, ctx_len: int, out_len: int, repeats: int, device: str) -> dict:
     needed_tokens = bs * (ctx_len + out_len) + 64
     max_seq_len = ctx_len + out_len + 32
+    eng = None
     try:
         eng = build_engine(model, tokenizer, variant, bs, max_seq_len, needed_tokens, device)
-    except torch.OutOfMemoryError:
-        torch.cuda.empty_cache()
-        return {"variant": variant, "batch_size": bs, "ctx_len": ctx_len, "status": "OOM"}
 
-    # Construct exact-length token prompts
-    base_ids = tokenizer.encode("Large language model inference systems optimize memory bandwidth. " * 20)
-    prompt_ids = (base_ids * ((ctx_len // len(base_ids)) + 2))[:ctx_len]
-    params = SamplingParams(max_new_tokens=out_len, temperature=0.0, ignore_eos=True)
+        # Construct exact-length token prompts
+        base_ids = tokenizer.encode("Large language model inference systems optimize memory bandwidth. " * 20)
+        prompt_ids = (base_ids * ((ctx_len // len(base_ids)) + 2))[:ctx_len]
+        params = SamplingParams(max_new_tokens=out_len, temperature=0.0, ignore_eos=True)
 
-    # Warmup
-    for i in range(bs):
-        eng.scheduler.add_request(Request(f"w-{i}", "", list(prompt_ids), SamplingParams(max_new_tokens=4, temperature=0.0, ignore_eos=True)))
-    while eng.scheduler.has_unfinished_requests():
-        b = eng.scheduler.get_next_batch()
-        toks = eng.model_runner.forward(b)
-        eng.scheduler.update_after_step(b, toks, None)
-    torch.cuda.synchronize(device)
-
-    ttfts, tpots, e2e_tps, dec_tps, sched_ms_list = [], [], [], [], []
-    torch.cuda.reset_peak_memory_stats(device)
-
-    for rep in range(repeats):
+        # Warmup
         for i in range(bs):
-            eng.scheduler.add_request(Request(f"r-{rep}-{i}", "", list(prompt_ids), params))
-
-        torch.cuda.synchronize(device)
-        t0 = time.perf_counter()
-        b_pre = eng.scheduler.get_next_batch()
-        toks = eng.model_runner.forward(b_pre)
-        eng.scheduler.update_after_step(b_pre, toks, None)
-        torch.cuda.synchronize(device)
-        t_ttft = (time.perf_counter() - t0) * 1000.0
-
-        step_times = []
-        sched_cpu_total = 0.0
-        t_dec0 = time.perf_counter()
+            eng.scheduler.add_request(Request(f"w-{i}", "", list(prompt_ids), SamplingParams(max_new_tokens=4, temperature=0.0, ignore_eos=True)))
         while eng.scheduler.has_unfinished_requests():
-            ts0 = time.perf_counter()
-            bd = eng.scheduler.get_next_batch()
-            sched_cpu_total += (time.perf_counter() - ts0) * 1000.0
-            t_s0 = time.perf_counter()
-            toks = eng.model_runner.forward(bd)
-            eng.scheduler.update_after_step(bd, toks, None)
+            b = eng.scheduler.get_next_batch()
+            toks = eng.model_runner.forward(b)
+            eng.scheduler.update_after_step(b, toks, None)
+        torch.cuda.synchronize(device)
+
+        ttfts, tpots, e2e_tps, dec_tps, sched_ms_list = [], [], [], [], []
+        torch.cuda.reset_peak_memory_stats(device)
+
+        for rep in range(repeats):
+            for i in range(bs):
+                eng.scheduler.add_request(Request(f"r-{rep}-{i}", "", list(prompt_ids), params))
+
             torch.cuda.synchronize(device)
-            step_times.append((time.perf_counter() - t_s0) * 1000.0)
-        t_dec_total = time.perf_counter() - t_dec0
+            t0 = time.perf_counter()
+            b_pre = eng.scheduler.get_next_batch()
+            toks = eng.model_runner.forward(b_pre)
+            eng.scheduler.update_after_step(b_pre, toks, None)
+            torch.cuda.synchronize(device)
+            t_ttft = (time.perf_counter() - t0) * 1000.0
 
-        tpot = statistics.median(step_times)
-        ttfts.append(t_ttft)
-        tpots.append(tpot)
-        dec_tps.append((bs * (out_len - 1)) / t_dec_total)
-        e2e_tps.append((bs * out_len) / (t_ttft / 1000.0 + t_dec_total))
-        sched_ms_list.append(sched_cpu_total / max(len(step_times), 1))
+            step_times = []
+            sched_cpu_total = 0.0
+            t_dec0 = time.perf_counter()
+            while eng.scheduler.has_unfinished_requests():
+                ts0 = time.perf_counter()
+                bd = eng.scheduler.get_next_batch()
+                sched_cpu_total += (time.perf_counter() - ts0) * 1000.0
+                t_s0 = time.perf_counter()
+                toks = eng.model_runner.forward(bd)
+                eng.scheduler.update_after_step(bd, toks, None)
+                torch.cuda.synchronize(device)
+                step_times.append((time.perf_counter() - t_s0) * 1000.0)
+            t_dec_total = time.perf_counter() - t_dec0
 
-    peak_gb = torch.cuda.max_memory_allocated(device) / (1024**3)
-    kv_gb = eng.scheduler.kv_pool.memory_bytes() / (1024**3)
-    del eng
-    gc.collect()
-    torch.cuda.empty_cache()
+            tpot = statistics.median(step_times)
+            ttfts.append(t_ttft)
+            tpots.append(tpot)
+            dec_tps.append((bs * (out_len - 1)) / t_dec_total)
+            e2e_tps.append((bs * out_len) / (t_ttft / 1000.0 + t_dec_total))
+            sched_ms_list.append(sched_cpu_total / max(len(step_times), 1))
 
-    return {
-        "variant": variant,
-        "batch_size": bs,
-        "ctx_len": ctx_len,
-        "out_len": out_len,
-        "status": "OK",
-        "kv_mem_gb": round(kv_gb, 3),
-        "peak_mem_gb": round(peak_gb, 3),
-        "ttft_ms_median": round(statistics.median(ttfts), 2),
-        "tpot_ms_median": round(statistics.median(tpots), 2),
-        "tpot_ms_range": round(max(tpots) - min(tpots), 2),
-        "decode_tok_s_median": round(statistics.median(dec_tps), 1),
-        "e2e_tok_s_median": round(statistics.median(e2e_tps), 1),
-        "sched_cpu_ms_per_step": round(statistics.median(sched_ms_list), 3),
-    }
+        peak_gb = torch.cuda.max_memory_allocated(device) / (1024**3)
+        kv_gb = eng.scheduler.kv_pool.memory_bytes() / (1024**3)
+        return {
+            "variant": variant,
+            "batch_size": bs,
+            "ctx_len": ctx_len,
+            "out_len": out_len,
+            "status": "OK",
+            "kv_mem_gib": round(kv_gb, 3),
+            "peak_mem_gib": round(peak_gb, 3),
+            "ttft_ms_median": round(statistics.median(ttfts), 2),
+            "tpot_ms_median": round(statistics.median(tpots), 2),
+            "tpot_ms_range": round(max(tpots) - min(tpots), 2),
+            "decode_tok_s_median": round(statistics.median(dec_tps), 1),
+            "e2e_tok_s_median": round(statistics.median(e2e_tps), 1),
+            "sched_cpu_ms_per_step": round(statistics.median(sched_ms_list), 3),
+        }
+    except torch.OutOfMemoryError:
+        return {"variant": variant, "batch_size": bs, "ctx_len": ctx_len, "out_len": out_len, "status": "OOM"}
+    finally:
+        if eng is not None:
+            del eng
+        gc.collect()
+        torch.cuda.empty_cache()
 
 
 def main() -> None:

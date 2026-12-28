@@ -1,7 +1,17 @@
 # Phase 2: 深度 Profiling 分析报告（Qwen3-8B @ RTX 4090）
 
 > **采集方法**：使用 `torch.profiler`（`CPU + CUDA` 双维度）在 `Qwen/Qwen3-8B`、`batch_size = 8`、`prompt ≈ 280 tokens` 的 Decode 阶段连续采集 5 步，导出 Chrome Trace 后通过 [analyze_traces.py](../scripts/analyze_traces.py) 对 CUDA Stream 区间求并集，精确计算 GPU Active Time、GPU Idle Gap 与算子耗时分布（**不以 Trace 文件体积推断性能**）。  
-> **硬件工具检查**：服务器已安装 `nsys` (`/usr/local/cuda/bin/nsys`) 与 `ncu` (`/usr/local/cuda/bin/ncu`)；但当前服务器 8 张 RTX 4090 均被其他任务占用（GPU 0 剩余 4.4 GB / 利用率 93%，GPU 1–7 剩余 ~1 GB），遵循不干扰他人任务原则，本报告基于已采集的真实 `Qwen3-8B` PyTorch Profiler Chrome Trace 进行定量剖析，待 GPU 空闲后可补充 `ncu` 硬件计数器。
+> **硬件工具检查**：服务器已安装 `nsys` 与 `ncu`（`/usr/local/cuda/bin/`）；在空闲 GPU 上实测运行 `ncu` 返回 **`ERR_NVGPUCTRPERM`**（普通用户无权访问 NVIDIA 硬件性能计数器）。因此以下严格区分四类指标，绝不将理论推测写成硬件计数器实测：
+> 1. **GPU 时间线活跃比例（GPU Timeline Active Ratio）**：本报告实测指标（CUDA Stream 区间并集 / Wall-Clock），反映“GPU 有无 Kernel 在跑”（`19.15% → 83.67%`）。
+> 2. **SM 利用率（SM Occupancy / Active Warps）**：**Pending（受限于 `ERR_NVGPUCTRPERM`）**。
+> 3. **计算吞吐利用率（Compute / Tensor Core Throughput %）**：**Pending（受限于 `ERR_NVGPUCTRPERM`）**。
+> 4. **DRAM 带宽利用率**：区分**有效载荷带宽**（如 `B=16, L=1024` 实测 `830.1 GB/s` = GDDR6X 1008 GB/s 峰值的 82.4%）与**实际 DRAM 事务吞吐**（含页表读取与 L2 Miss，**Pending `ERR_NVGPUCTRPERM`**）。
+
+### 关于“无 Profiler TPOT (`100.94 ms`) < Profiling Idle Gap (`124.91 ms`)”的定量解释
+在 Baseline 中，无 Profiler 实测 TPOT 为 **`100.94 ms/step`**，而开启 `torch.profiler` 后的 5 步均值 Wall-Clock 拉长至 **`154.50 ms/step`**（GPU Busy `29.59 ms` + Idle Gap `124.91 ms`）：
+* **根因是 Eager 模式的 CPU Profiler 追踪扰动**：Baseline 单步发射 `4,045` 次 `cudaLaunchKernel`、`576` 次 `aten::item`、`576` 次 `aten::index`、`576` 次 `repeat_interleave`、`1,269` 次 `copy_` 等上万条 CPU 事件，Profiler 为每条事件记录时间戳引入了约 **`53.56 ms/step`** 的纯 CPU 追踪开销，且这部分开销全部落入 GPU Idle Gap。
+* **扣除扰动后的真实 Idle Gap**：即便从 `100.94 ms` 中扣除 `29.59 ms` GPU Busy，无 Profiler 下的真实 GPU Idle Gap 仍高达 **`~71.35 ms/step`（~70.7%）**。
+* 相比之下，开启 CUDA Graph 后单步仅记录 ~12 条 CPU 事件，Profiler 扰动暴降至 **`25.60 - 22.11 = 3.49 ms/step`**。
 
 ![Qwen3-8B Decode Step Profiling Breakdown](assets/profiling_breakdown.png)
 
