@@ -29,6 +29,13 @@
 - Generated `docs/assets/profiling_breakdown.png`, `reports/profiling_analysis.json`, and `docs/profiling.md`.
 - Note: `nsys`/`ncu` binaries are present (`/usr/local/cuda/bin/`), blocked from live capture while all 8 GPUs are occupied by other users.
 
+## Phase 3, 4, 5, 6: Analytical INT8 Boundary, Split-KV Kernel, & Benchmark/Eval Suite — DONE (Code + Calibrated Analysis)
+- **Phase 4 (INT8 Boundary)**: Built `scripts/analyze_int8_boundary.py` calibrated to RTX 4090 GDDR6X (1008 GB/s) and real `Qwen3-8B` data (`B=8, L=340` prediction within 0.6% of measured `22.37 vs 22.11 ms`). Generated `docs/assets/int8_speedup_heatmap.png` and `docs/assets/kv_vs_weight_traffic.png`. Proved BF16 KV==Weight crossover at `119,275` active tokens and highlighted 24 GiB capacity advantage.
+- **Phase 5 (Triton Optimization)**: Implemented two-stage `paged_attention_decode_splitk` (Stage 1 Split-KV + Stage 2 LSE Reduce) in `minisgl/kernels/paged_attention.py` to saturate 128 SMs at low batch / long context, plus hot/cold L2 flush microbenchmark `scripts/bench_triton_kernels.py`.
+- **Phase 3 & 6 (Ablation & PPL)**: Added unified `scripts/run_ablation_v0_v4.py` and `scripts/eval_precision_ppl.py` (separating Attention impl delta from INT8 quant delta on local `fineweb-edu`).
+- Wrote `docs/benchmark.md` consolidating all measured data, analytical models, negative results, and honest GPU occupancy status.
+
 ## Next
-- **Phase 4**: Build the Decode analytical memory-traffic & roofline model (`scripts/analyze_int8_boundary.py`), calibrate against real RTX 4090 Qwen3-8B data, generate `Batch × Context` speedup heatmap (`docs/assets/int8_speedup_heatmap.png`), and answer all 7 INT8 boundary questions.
-- **Phase 3 & 5 & 6**: Implement clean, runnable V0–V4 ablation script, Triton Split-KV / GQA optimization & hot/cold microbenchmark, and FineWeb-Edu PPL script (run live if GPU frees up; otherwise document exact status honestly).
+- **Phase 7**: Write `docs/engineering_retrospective.md` (6 real, verified cases from Git history + Phase 1/2/4/5).
+- **Phase 8**: Write `docs/interview_guide.md` (pitches, architecture, deep dives, 30 high-signal engineering Q&A).
+- **Phase 9**: Rewrite `README.md`, write `docs/resume.md`, fix absolute links & GDDR6X terminology in `reports/interview_artifacts.md`.
