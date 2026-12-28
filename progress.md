@@ -35,7 +35,14 @@
 - **Phase 3 & 6 (Ablation & PPL)**: Added unified `scripts/run_ablation_v0_v4.py` and `scripts/eval_precision_ppl.py` (separating Attention impl delta from INT8 quant delta on local `fineweb-edu`).
 - Wrote `docs/benchmark.md` consolidating all measured data, analytical models, negative results, and honest GPU occupancy status.
 
-## Next
-- **Phase 7**: Write `docs/engineering_retrospective.md` (6 real, verified cases from Git history + Phase 1/2/4/5).
-- **Phase 8**: Write `docs/interview_guide.md` (pitches, architecture, deep dives, 30 high-signal engineering Q&A).
-- **Phase 9**: Rewrite `README.md`, write `docs/resume.md`, fix absolute links & GDDR6X terminology in `reports/interview_artifacts.md`.
+## Phase 7, 8, 9: Retrospective, Interview Guide, README & Resume — DONE
+- **Phase 7**: Wrote `docs/engineering_retrospective.md` with 6 real, verified engineering cases (RoPE `inv_freq` bf16 downgrade, Qwen3-8B 216s→5.34s meta-device OOM fix, Phase 1 prefix eviction race, FP16 scale underflow + page_table bounds/leak, 80.85% GPU Idle Gap profiling, INT8 short-context 1.16% & Triton negative results).
+- **Phase 8**: Wrote `docs/interview_guide.md` (30s/2m/5m pitches, full request lifecycle, architecture diagram, top 3 hard problems & perf wins, real failures, vLLM/SGLang comparison, production gaps, 1-week plan, and 30 deep engineering Q&A).
+- **Phase 9**: Rewrote `README.md` for technical interviewers, wrote `docs/resume.md`, fixed all local `file://` absolute links and corrected `HBM` -> `GDDR6X` in `reports/interview_artifacts.md`.
+
+## Remaining Live GPU Runs (Blocked Only by Server GPU Occupancy)
+- All 8 RTX 4090 GPUs remained occupied by other users' jobs throughout the session. Once a GPU is idle, run:
+  1. `PYTHONPATH=. python3 scripts/run_ablation_v0_v4.py --batches 1 4 8 16 --ctxs 512 2048 4096`
+  2. `PYTHONPATH=. python3 scripts/bench_triton_kernels.py`
+  3. `PYTHONPATH=. python3 scripts/eval_precision_ppl.py --num-samples 8 --prefix-len 512 --eval-len 128`
+  4. Optional `ncu` hardware counter capture on `paged_attention_decode_kernel`.
