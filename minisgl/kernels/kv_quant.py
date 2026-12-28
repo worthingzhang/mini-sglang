@@ -40,7 +40,8 @@ def quant_and_store_kv_kernel(
     # --- Quantize & store K ---
     k_vec = tl.load(k_ptr + tok_idx * stride_kt + head_idx * stride_kh + d_offs).to(tl.float32)
     k_amax = tl.max(tl.abs(k_vec), axis=0)
-    k_scale = tl.maximum(k_amax / 127.0, 1e-8)
+    # Clamp >= 1e-5 so FP16 scale never underflows to 0.0 (FP16 min subnormal ~5.96e-8)
+    k_scale = tl.maximum(k_amax / 127.0, 1e-5)
     k_scaled = k_vec / k_scale
     # Round-to-nearest portable in Triton
     k_rounded = tl.where(k_scaled >= 0.0, tl.floor(k_scaled + 0.5), tl.ceil(k_scaled - 0.5))
@@ -52,7 +53,7 @@ def quant_and_store_kv_kernel(
     # --- Quantize & store V ---
     v_vec = tl.load(v_ptr + tok_idx * stride_vt + head_idx * stride_vh + d_offs).to(tl.float32)
     v_amax = tl.max(tl.abs(v_vec), axis=0)
-    v_scale = tl.maximum(v_amax / 127.0, 1e-8)
+    v_scale = tl.maximum(v_amax / 127.0, 1e-5)
     v_scaled = v_vec / v_scale
     v_rounded = tl.where(v_scaled >= 0.0, tl.floor(v_scaled + 0.5), tl.ceil(v_scaled - 0.5))
     v_q = tl.minimum(tl.maximum(v_rounded, -127.0), 127.0).to(tl.int8)

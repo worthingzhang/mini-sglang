@@ -281,10 +281,10 @@ class QuantizedKVCachePool(PagedKVCachePool):
             # CPU reference path for unit tests
             loc_long = loc.long()
             k_f = k.float()
-            k_scale = (k_f.abs().amax(dim=-1) / 127.0).clamp(min=1e-8)
+            k_scale = (k_f.abs().amax(dim=-1) / 127.0).clamp(min=1e-5)
             k_q = torch.clamp(torch.round(k_f / k_scale.unsqueeze(-1)), -127, 127).to(torch.int8)
             v_f = v.float()
-            v_scale = (v_f.abs().amax(dim=-1) / 127.0).clamp(min=1e-8)
+            v_scale = (v_f.abs().amax(dim=-1) / 127.0).clamp(min=1e-5)
             v_q = torch.clamp(torch.round(v_f / v_scale.unsqueeze(-1)), -127, 127).to(torch.int8)
             self.k_buffer[layer_id][loc_long] = k_q
             self.v_buffer[layer_id][loc_long] = v_q

@@ -88,9 +88,10 @@ def paged_attention_decode_kernel(
         qk = tl.where(mask_n, qk, -float("inf"))
 
         m_ij = tl.maximum(m_i, tl.max(qk, axis=0))
-        p = tl.exp(qk - m_ij)
+        safe_m_ij = tl.where(m_ij > -float("inf"), m_ij, 0.0)
+        p = tl.exp(qk - safe_m_ij)
         p = tl.where(mask_n, p, 0.0)
-        alpha = tl.exp(m_i - m_ij)
+        alpha = tl.where(m_ij > -float("inf"), tl.exp(m_i - safe_m_ij), 0.0)
 
         l_i = l_i * alpha + tl.sum(p, axis=0)
 
@@ -108,7 +109,7 @@ def paged_attention_decode_kernel(
         acc = acc * alpha + tl.sum(p[:, None] * v_f32, axis=0)
         m_i = m_ij
 
-    out_vec = (acc / l_i).to(out_ptr.dtype.element_ty)
+    out_vec = tl.where(l_i > 0.0, acc / l_i, 0.0).to(out_ptr.dtype.element_ty)
     tl.store(out_ptr + b_idx * stride_ob + q_head * stride_oh + d_offs, out_vec)
 
 
@@ -186,9 +187,10 @@ def paged_attention_prefill_kernel(
         qk = tl.where(mask_n, qk, -float("inf"))
 
         m_ij = tl.maximum(m_i, tl.max(qk, axis=0))
-        p = tl.exp(qk - m_ij)
+        safe_m_ij = tl.where(m_ij > -float("inf"), m_ij, 0.0)
+        p = tl.exp(qk - safe_m_ij)
         p = tl.where(mask_n, p, 0.0)
-        alpha = tl.exp(m_i - m_ij)
+        alpha = tl.where(m_ij > -float("inf"), tl.exp(m_i - safe_m_ij), 0.0)
 
         l_i = l_i * alpha + tl.sum(p, axis=0)
 
@@ -206,7 +208,7 @@ def paged_attention_prefill_kernel(
         acc = acc * alpha + tl.sum(p[:, None] * v_f32, axis=0)
         m_i = m_ij
 
-    out_vec = (acc / l_i).to(out_ptr.dtype.element_ty)
+    out_vec = tl.where(l_i > 0.0, acc / l_i, 0.0).to(out_ptr.dtype.element_ty)
     tl.store(out_ptr + tok_idx * stride_ot + q_head * stride_oh + d_offs, out_vec)
 
 

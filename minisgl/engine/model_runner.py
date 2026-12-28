@@ -7,7 +7,7 @@ from typing import Optional
 import torch
 
 from minisgl.attention.base import AttentionBackend, create_attention_backend
-from minisgl.config import EngineConfig
+from minisgl.config import AttentionBackendType, EngineConfig
 from minisgl.core.batch import Batch
 from minisgl.engine.cuda_graph_runner import CudaGraphRunner
 from minisgl.layers.sampler import Sampler
@@ -42,6 +42,11 @@ class ModelRunner:
         """Capture bucketed CUDA Graphs for Decode phase."""
         if self.model is None or self.kv_pool is None:
             raise RuntimeError("ModelRunner requires model and kv_pool before capturing CUDA Graphs")
+        if self.config.attention_backend == AttentionBackendType.TORCH_SDPA:
+            raise ValueError(
+                "CUDA Graph capture is incompatible with TORCH_SDPA (uses .item() sync). "
+                "Use AttentionBackendType.TRITON instead."
+            )
         if self.device.type != "cuda":
             return
 

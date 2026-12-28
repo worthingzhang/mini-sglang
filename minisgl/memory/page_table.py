@@ -31,17 +31,23 @@ class StaticPageTable:
             device=self.device,
         )
         self._free_rows: list[int] = list(range(max_num_reqs - 1, -1, -1))
+        self._active_rows: set[int] = set()
 
     def alloc_req_slot(self) -> int:
         if not self._free_rows:
             raise RuntimeError(
                 f"StaticPageTable exhausted: max_num_reqs={self.max_num_reqs}"
             )
-        return self._free_rows.pop()
+        row = self._free_rows.pop()
+        self._active_rows.add(row)
+        return row
 
     def free_req_slot(self, req_pool_idx: int) -> None:
         if not (0 <= req_pool_idx < self.max_num_reqs):
             raise ValueError(f"Invalid req_pool_idx: {req_pool_idx}")
+        if req_pool_idx not in self._active_rows:
+            raise ValueError(f"StaticPageTable row {req_pool_idx} is already free")
+        self._active_rows.remove(req_pool_idx)
         self._free_rows.append(req_pool_idx)
 
     def write_prefill(

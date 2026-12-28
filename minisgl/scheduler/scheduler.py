@@ -79,11 +79,19 @@ class Scheduler:
             full_tokens = req.all_token_ids
             if not full_tokens:
                 raise ValueError(f"Request {req.req_id} has empty input_ids")
+            if len(full_tokens) > self.page_table.max_seq_len:
+                raise ValueError(
+                    f"Request {req.req_id} length ({len(full_tokens)}) exceeds "
+                    f"StaticPageTable max_seq_len ({self.page_table.max_seq_len})."
+                )
 
-            # Keep at least 1 token uncached so the model always runs >= 1 step for logits
+            # Keep at least 1 token uncached so the model always runs >= 1 step for logits.
+            # Pin matched prefix BEFORE _ensure_kv_capacity so eviction cannot evict it!
             if self.prefix_cache is not None:
                 matched_slots, prefix_node = self.prefix_cache.match_prefix(full_tokens[:-1])
                 prefix_len = len(matched_slots)
+                if prefix_node is not None:
+                    self.prefix_cache.inc_lock_ref(prefix_node)
             else:
                 matched_slots, prefix_node = [], None
                 prefix_len = 0
@@ -91,6 +99,9 @@ class Scheduler:
             need_tokens = len(full_tokens) - prefix_len
 
             if not self._ensure_kv_capacity(need_tokens):
+                # Roll back lock_ref before deferring or raising OOM
+                if self.prefix_cache is not None and prefix_node is not None:
+                    self.prefix_cache.dec_lock_ref(prefix_node)
                 if admitted or self.running_reqs:
                     break  # Wait for running requests to finish & free KV slots
                 raise KVPoolOutOfMemoryError(
@@ -98,10 +109,8 @@ class Scheduler:
                     f"exceeding pool capacity ({self.kv_pool.available_size()} available)."
                 )
 
-            # Commit admission
+            # Commit admission (prefix_node is already pinned)
             self.waiting_queue.popleft()
-            if self.prefix_cache is not None and prefix_node is not None:
-                self.prefix_cache.inc_lock_ref(prefix_node)
 
             req_pool_idx = self.page_table.alloc_req_slot()
             new_slots = self.kv_pool.alloc(need_tokens)
@@ -220,6 +229,8 @@ class Scheduler:
         finished: list[Request] = []
         for req, token_id in zip(batch.reqs, next_token_ids):
             req.append_token(token_id, eos_token_id=eos_token_id)
+            if not req.status.is_finished and req.total_len > self.page_table.max_seq_len:
+                req.status = RequestStatus.FINISHED_LENGTH
             if req.status.is_finished:
                 self.running_reqs.remove(req)
                 kv_len = req.total_len - 1
