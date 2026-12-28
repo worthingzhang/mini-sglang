@@ -64,7 +64,6 @@ class TorchSDPABackend(AttentionBackend):
     ) -> torch.Tensor:
         assert batch.out_cache_loc is not None
         assert batch.seq_lens is not None and batch.prefix_lens is not None
-        assert batch.req_to_token is not None
 
         kv_pool.store_kv(layer_id, batch.out_cache_loc, k, v)
         k_buf, v_buf = kv_pool.get_kv_buffer(layer_id)
@@ -77,7 +76,12 @@ class TorchSDPABackend(AttentionBackend):
             extend_len = seq_len - prefix_len
 
             q_i = q[offset : offset + extend_len].transpose(0, 1).unsqueeze(0).contiguous()
-            slots = batch.req_to_token[i, :seq_len]
+            if batch.page_table is not None and batch.req_pool_indices is not None:
+                req_idx = int(batch.req_pool_indices[i].item())
+                slots = batch.page_table[req_idx, :seq_len].long()
+            else:
+                assert batch.req_to_token is not None
+                slots = batch.req_to_token[i, :seq_len].long()
             k_i = k_buf[slots].transpose(0, 1).unsqueeze(0)
             v_i = v_buf[slots].transpose(0, 1).unsqueeze(0)
 
@@ -117,7 +121,6 @@ class TorchSDPABackend(AttentionBackend):
     ) -> torch.Tensor:
         assert batch.out_cache_loc is not None
         assert batch.seq_lens is not None
-        assert batch.req_to_token is not None
 
         kv_pool.store_kv(layer_id, batch.out_cache_loc, k, v)
         k_buf, v_buf = kv_pool.get_kv_buffer(layer_id)
@@ -126,7 +129,12 @@ class TorchSDPABackend(AttentionBackend):
         for i in range(batch.batch_size):
             seq_len = int(batch.seq_lens[i].item())
             q_i = q[i : i + 1].transpose(0, 1).unsqueeze(0).contiguous()
-            slots = batch.req_to_token[i, :seq_len]
+            if batch.page_table is not None and batch.req_pool_indices is not None:
+                req_idx = int(batch.req_pool_indices[i].item())
+                slots = batch.page_table[req_idx, :seq_len].long()
+            else:
+                assert batch.req_to_token is not None
+                slots = batch.req_to_token[i, :seq_len].long()
             k_i = k_buf[slots].transpose(0, 1).unsqueeze(0)
             v_i = v_buf[slots].transpose(0, 1).unsqueeze(0)
 
@@ -149,7 +157,10 @@ def create_attention_backend(backend_type: AttentionBackendType) -> AttentionBac
     """Factory for instantiating the configured attention backend."""
     if backend_type == AttentionBackendType.TORCH_SDPA:
         return TorchSDPABackend()
+    if backend_type == AttentionBackendType.TRITON:
+        from minisgl.attention.triton_backend import TritonAttentionBackend
+
+        return TritonAttentionBackend()
     raise NotImplementedError(
-        f"Attention backend '{backend_type.value}' is not implemented yet. "
-        "Add your Triton/FlashInfer backend in minisgl/attention/."
+        f"Attention backend '{backend_type.value}' is not implemented yet."
     )
